@@ -762,7 +762,7 @@ function moveItem(src, dst){
 function spawnOne(){
   if (E.emptyCell(S) < 0){ sfx.error(); return say(T('fullBoard')); }
   if (S.energy < 1){ sfx.error(); say(T('noEnergy'));
-    showDialog({ title: T('rechT'), html: T('rechBody'), buttons: [{ label: T('rechBtn'), cls: 'main', fn: () => { Monet.rewarded().then(ok => { if (!ok) return toast(T('adFail')); S.energy = C.energyMax; sfx.quest(); render(); save(); }); } }, { label: T('rechLater') }] }); return; }
+    showDialog({ title: T('rechT'), html: T('rechBody'), buttons: [{ label: T('rechBtn'), cls: 'main', fn: () => { Monet.rewarded().then(ok => { if (!ok) return toast(T('adFail') + adWhy()); S.energy = C.energyMax; sfx.quest(); render(); save(); }); } }, { label: T('rechLater') }] }); return; }
   const idx = E.emptyCell(S);
   if (!E.spawn(S)){ sfx.error(); return say(T('needCoins')); }
   addXp(1); sfx.spawn(); buzz(8); say(''); S.pop = idx; lastInput = Date.now(); checkQuest(); render(); save();
@@ -979,7 +979,7 @@ $('bHelper').onclick = () => {
   bt.push({ label: T('ok') });
   showDialog({ title: T('helperMenuT'), html: '<b>' + (on ? T('helperStOn') : T('helperStOff')) + '</b><br>' + T('lvl') + ' ' + S.helper + '/' + E.helperMax(), buttons: bt });
 };
-$('bAd').onclick = () => { audio(); Monet.rewarded().then(ok => { if (!ok) return toast(T('adFail')); S.boost = 60; sfx.quest(); say(T('adToast')); render(); save(); }); };
+$('bAd').onclick = () => { audio(); Monet.rewarded().then(ok => { if (!ok) return toast(T('adFail') + adWhy()); S.boost = 60; sfx.quest(); say(T('adToast')); render(); save(); }); };
 function muteIco(){ $('bMute').textContent = S.mute ? '🔇' : S.nomusic ? '🔉' : '🔊'; }
 $('bMute').onclick = () => {
   if (!S.mute && !S.nomusic){ S.nomusic = true; }       /* 🔊 -> 🔉 solo efectos */
@@ -992,13 +992,16 @@ applySet();
 $('bHelp').onclick = () => { modal.hidden = false; };
 $('bTut').onclick = () => { audio(); modal.hidden = false; };
 /* ---------- quitar anuncios (solo app Android) ---------- */
+function adWhy(){ return Monet.adError ? ' [' + Monet.adError + ']' : ''; }
 function noAdsSync(){
   const b = $('bNoAds'); if (!b) return;
   const show = Monet.native && !Monet.premium; b.hidden = !show; if (!show) return;
   b.textContent = T('noAdsBtn');
   Monet.price().then(p => { if (p && !b.hidden) b.textContent = T('noAdsBtn') + ' · ' + p; });
 }
-$('bNoAds').onclick = () => { audio(); Monet.buy().then(ok => { toast(T(ok ? 'noAdsDone' : 'noAdsFail')); noAdsSync(); applyLang(); }); };
+$('bNoAds').onclick = () => { audio(); Monet.buy().then(ok => { toast(ok ? T('noAdsDone') : T('noAdsFail') + (Monet.buyError ? ' [' + Monet.buyError + ']' : '')); noAdsSync(); applyLang(); }); };
+/* Mantener apretado "Quitar anuncios" muestra el diagnostico completo. */
+$('bNoAds').oncontextmenu = e => { e.preventDefault(); showDialog({ title: 'Diagnostico', html: Monet.diagText() || 'sin errores registrados', buttons: [{ label: 'OK', cls: 'main' }] }); return false; };
 Monet.onChange(() => { try { applyLang(); } catch (e) {} });
 function wirePanel(open, id, close){ const p = $(id); $(open).onclick = () => { p.hidden = false; updateCoach(); }; $(close).onclick = () => { p.hidden = true; }; p.addEventListener('click', e => { if (e.target === p) p.hidden = true; }); }
 wirePanel('bMenu', 'pMenu', 'menuClose');
@@ -1090,7 +1093,7 @@ function offlineReturn(secs){
   const before = S.coins, used = E.advanceOffline(S, secs), gain = S.coins - before;
   if (secs >= 300 && gain > 0){
     showDialog({ title: T('backT'), html: T('backBody', { t: fmtTime(secs), cap: secs > C.offlineCapSec ? T('backCap', { t: fmtTime(C.offlineCapSec) }) : '', g: fmt(gain) }),
-      buttons: [{ label: T('backDouble'), cls: 'main', fn: () => { Monet.rewarded().then(ok => { if (!ok) return toast(T('adFail')); S.coins += gain; S.totalEarned += gain; toast(T('backExtra', { g: fmt(gain) })); render(); save(); }); } }, { label: T('backKeep') }] });
+      buttons: [{ label: T('backDouble'), cls: 'main', fn: () => { Monet.rewarded().then(ok => { if (!ok) return toast(T('adFail') + adWhy()); S.coins += gain; S.totalEarned += gain; toast(T('backExtra', { g: fmt(gain) })); render(); save(); }); } }, { label: T('backKeep') }] });
   }
 }
 function dailyCheck(){

@@ -21,6 +21,14 @@
   let premium = LS('atlas-merge-premium') === '1';
   if (!LS('atlas-merge-first')) LS('atlas-merge-first', String(Date.now()));
   let ready = null, pend = null, lastInter = +LS('atlas-merge-ad-last') || 0;
+  // Diagnostico: ultimo motivo por el que fallo un anuncio o una compra.
+  const diag = { ad: '', buy: '', billing: '', plugins: (AdMob ? 'AdMob' : 'sin-AdMob') + '/' + (Buy ? 'Billing' : 'sin-Billing') };
+  const why = e => {
+    if (!e) return 'desconocido';
+    const c = e.code || e.errorCode || (e.error && (e.error.code || e.error.errorCode));
+    const m = e.message || e.errorMessage || (e.error && e.error.message) || String(e);
+    return [c, m].filter(x => x || x === 0).join(': ').slice(0, 90) || 'desconocido';
+  };
   const listeners = [];
   const onChange = () => listeners.forEach(f => { try { f(); } catch (e) {} });
 
@@ -41,10 +49,10 @@
         } catch (e) { /* sin consentimiento disponible: seguimos */ }
         AdMob.addListener('onRewardedVideoAdReward', () => { if (pend) pend.got = true; });
         AdMob.addListener('onRewardedVideoAdDismissed', finishAd);
-        AdMob.addListener('onRewardedVideoAdFailedToShow', finishAd);
-        AdMob.addListener('onRewardedVideoAdFailedToLoad', finishAd);
+        AdMob.addListener('onRewardedVideoAdFailedToShow', e => { diag.ad = 'show ' + why(e); finishAd(); });
+        AdMob.addListener('onRewardedVideoAdFailedToLoad', e => { diag.ad = 'load ' + why(e); finishAd(); });
         return true;
-      } catch (e) { return false; }
+      } catch (e) { diag.ad = 'init ' + why(e); return false; }
     })();
     return ready;
   }
@@ -54,12 +62,13 @@
     if (premium || !native) return Promise.resolve(true);   // premium: premio directo; web: sin anuncios
     if (pend) return Promise.resolve(false);
     return init().then(ok => {
-      if (!ok || !AdMob) return false;
+      if (!ok || !AdMob) { if (!diag.ad) diag.ad = AdMob ? 'init fallo' : 'plugin AdMob ausente'; return false; }
       return new Promise(res => {
         pend = { res, got: false };
+        diag.ad = '';
         AdMob.prepareRewardVideoAd({ adId: CFG.rewardedId })
           .then(() => AdMob.showRewardVideoAd())
-          .catch(() => finishAd());
+          .catch(e => { diag.ad = 'prepare ' + why(e); finishAd(); });
       });
     });
   }
@@ -82,17 +91,24 @@
   const owns = r => { try { return JSON.stringify(r || {}).indexOf(CFG.removeAdsSku) >= 0; } catch (e) { return false; } };
 
   function price() {
-    if (!Buy) return Promise.resolve('');
+    if (!Buy) { diag.buy = 'plugin Billing ausente'; return Promise.resolve(''); }
+    // Dejamos registrado si la tienda ni siquiera esta disponible en este dispositivo/instalacion.
+    if (Buy.isBillingSupported) Buy.isBillingSupported().then(r => { diag.billing = (r && r.isBillingSupported) ? 'si' : 'no'; }).catch(e => { diag.billing = 'error ' + why(e); });
     return Buy.getProduct({ productIdentifier: CFG.removeAdsSku, productType: 'inapp' })
-      .then(r => (r && r.product && (r.product.priceString || r.product.price)) ? String(r.product.priceString || r.product.price) : '')
-      .catch(() => '');
+      .then(r => {
+        const p = r && r.product && (r.product.priceString || r.product.price);
+        if (!p) diag.buy = 'producto sin precio';
+        else diag.buy = '';
+        return p ? String(p) : '';
+      })
+      .catch(e => { diag.buy = 'getProduct ' + why(e); return ''; });
   }
 
   function buy() {
     if (!Buy) return Promise.resolve(false);
     return Buy.purchaseProduct({ productIdentifier: CFG.removeAdsSku, productType: 'inapp', quantity: 1 })
-      .then(() => { setPremium(true); return true; })
-      .catch(() => false);
+      .then(() => { diag.buy = ''; setPremium(true); return true; })
+      .catch(e => { diag.buy = 'purchase ' + why(e); return false; });
   }
 
   // Recupera compras anteriores (reinstalacion o dispositivo nuevo). No quita el premium si la consulta falla.
@@ -104,8 +120,20 @@
 
   if (native) { init(); restore(); }
 
+  // Texto corto con el motivo real del ultimo fallo, para poder diagnosticar desde el celular.
+  function diagText() {
+    return [
+      'plugins ' + diag.plugins,
+      diag.billing ? 'tienda ' + diag.billing : '',
+      diag.ad ? 'anuncio ' + diag.ad : '',
+      diag.buy ? 'compra ' + diag.buy : '',
+    ].filter(x => x).join(' | ');
+  }
+
   window.Monet = {
-    native, init, rewarded, maybeInterstitial, price, buy, restore,
+    native, init, rewarded, maybeInterstitial, price, buy, restore, diagText,
+    get adError() { return diag.ad; },
+    get buyError() { return diag.buy; },
     get premium() { return premium; },
     onChange: f => listeners.push(f),
   };
