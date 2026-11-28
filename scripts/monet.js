@@ -16,4 +16,4 @@ if (!a.includes('com.android.vending.BILLING')) {
   a = a.replace('</manifest>', '    <uses-permission android:name="com.android.vending.BILLING" />\n</manifest>');
 }
 fs.writeFileSync(m, a);
-console.log('AdMob listo (' + (appId === TEST_APP_ID ? 'ID de PRUEBA' : 'ID real') + ')');
+console.log('AdMob listo (' + (appId.startsWith('ca-app-pub-3940256099942544') ? 'ID de PRUEBA' : 'ID real') + ')');
