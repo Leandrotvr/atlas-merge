@@ -32,7 +32,12 @@
   const listeners = [];
   const onChange = () => listeners.forEach(f => { try { f(); } catch (e) {} });
 
-  function setPremium(v) { premium = !!v; LS('atlas-merge-premium', premium ? '1' : '0'); onChange(); }
+  function setPremium(v) {
+    if (premium === v) return;
+    premium = v;
+    LS('atlas-merge-premium', v ? '1' : '0');
+    onChange();
+  }
 
   function finishAd() { if (pend) { const p = pend; pend = null; p.res(!!p.got); } }
 
@@ -88,37 +93,112 @@
     });
   }
 
-  const owns = r => { try { return JSON.stringify(r || {}).indexOf(CFG.removeAdsSku) >= 0; } catch (e) { return false; } };
+  // Serializamos el acceso al plugin: el precio, la restauración y la compra
+  // pueden solicitarse a la vez al abrir el menú o al volver desde Google Play.
+  let billingQueue = Promise.resolve();
+  let priceRequest = null, buying = null, restoring = null;
+  function billing(task) {
+    const result = billingQueue.then(task);
+    billingQueue = result.catch(() => {});
+    return result;
+  }
+
+  const purchasedRemoveAds = purchase =>
+    !!purchase && purchase.productIdentifier === CFG.removeAdsSku &&
+    ['1', 'PURCHASED'].includes(String(purchase.purchaseState));
+
+  async function confirmPurchase(purchase) {
+    if (!purchasedRemoveAds(purchase)) {
+      throw new Error('La compra de quitar anuncios no está completada');
+    }
+    if (purchase.isAcknowledged === true) return;
+    if (!purchase.purchaseToken || !Buy.acknowledgePurchase) {
+      throw new Error('Google Play no confirmó la compra');
+    }
+    // El plugin puede devolver una compra válida aunque su intento automático
+    // de confirmación haya fallado. Reintentamos antes de habilitar el beneficio.
+    await Buy.acknowledgePurchase({ purchaseToken: purchase.purchaseToken });
+  }
 
   function price() {
     if (!Buy) { diag.buy = 'plugin Billing ausente'; return Promise.resolve(''); }
-    // Dejamos registrado si la tienda ni siquiera esta disponible en este dispositivo/instalacion.
-    if (Buy.isBillingSupported) Buy.isBillingSupported().then(r => { diag.billing = (r && r.isBillingSupported) ? 'si' : 'no'; }).catch(e => { diag.billing = 'error ' + why(e); });
-    return Buy.getProduct({ productIdentifier: CFG.removeAdsSku, productType: 'inapp' })
-      .then(r => {
+    if (priceRequest) return priceRequest;
+    priceRequest = billing(async () => {
+      if (Buy.isBillingSupported) {
+        try {
+          const r = await Buy.isBillingSupported();
+          diag.billing = (r && r.isBillingSupported) ? 'si' : 'no';
+        } catch (e) { diag.billing = 'error ' + why(e); }
+      }
+      try {
+        const r = await Buy.getProduct({ productIdentifier: CFG.removeAdsSku, productType: 'inapp' });
         const p = r && r.product && (r.product.priceString || r.product.price);
-        if (!p) diag.buy = 'producto sin precio';
-        else diag.buy = '';
+        if (!p && !diag.buy) diag.buy = 'producto sin precio';
         return p ? String(p) : '';
-      })
-      .catch(e => { diag.buy = 'getProduct ' + why(e); return ''; });
+      } catch (e) {
+        if (!diag.buy) diag.buy = 'getProduct ' + why(e);
+        return '';
+      }
+    }).finally(() => { priceRequest = null; });
+    return priceRequest;
+  }
+
+  async function syncPurchase() {
+    const result = await Buy.getPurchases({ productType: 'inapp' });
+    if (!result || !Array.isArray(result.purchases)) throw new Error('Respuesta de compras inválida');
+    const matches = result.purchases.filter(purchasedRemoveAds);
+    const purchase = matches.find(p => p.isAcknowledged === true) || matches[0];
+    if (purchase) await confirmPurchase(purchase);
+    // Solo una respuesta exitosa de Play sin compra activa invalida el caché.
+    setPremium(!!purchase);
+    if (purchase) diag.buy = '';
+    return !!purchase;
   }
 
   function buy() {
     if (!Buy) return Promise.resolve(false);
-    return Buy.purchaseProduct({ productIdentifier: CFG.removeAdsSku, productType: 'inapp', quantity: 1 })
-      .then(() => { diag.buy = ''; setPremium(true); return true; })
-      .catch(e => { diag.buy = 'purchase ' + why(e); return false; });
+    if (buying) return buying;
+    buying = billing(async () => {
+      if (premium) return true;
+      try {
+        const purchase = await Buy.purchaseProduct({
+          productIdentifier: CFG.removeAdsSku, productType: 'inapp', quantity: 1,
+          isConsumable: false, autoAcknowledgePurchases: true,
+        });
+        await confirmPurchase(purchase);
+        diag.buy = '';
+        setPremium(true);
+        return true;
+      } catch (e) {
+        diag.buy = 'purchase ' + why(e);
+        if (e && e.code === 'ITEM_ALREADY_OWNED' && Buy.getPurchases) {
+          try { return await syncPurchase(); }
+          catch (error) { diag.buy = 'restore ' + why(error); }
+        }
+        return false;
+      }
+    }).finally(() => { buying = null; });
+    return buying;
   }
 
-  // Recupera compras anteriores (reinstalacion o dispositivo nuevo). No quita el premium si la consulta falla.
+  // También recupera pagos que se completaron mientras la app estaba cerrada.
   function restore() {
-    if (!Buy) return Promise.resolve(false);
-    const q = Buy.getPurchases ? Buy.getPurchases({ productType: 'inapp' }) : Promise.resolve(null);
-    return q.then(r => { if (owns(r)) { setPremium(true); return true; } return false; }).catch(() => false);
+    if (!Buy || !Buy.getPurchases) return Promise.resolve(false);
+    if (restoring) return restoring;
+    restoring = billing(syncPurchase).catch(e => {
+      diag.buy = 'restore ' + why(e);
+      return false;
+    }).finally(() => { restoring = null; });
+    return restoring;
   }
 
-  if (native) { init(); restore(); }
+  if (native) {
+    init();
+    restore();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) restore();
+    });
+  }
 
   // Texto corto con el motivo real del ultimo fallo, para poder diagnosticar desde el celular.
   function diagText() {
