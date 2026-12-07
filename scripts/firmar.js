@@ -23,6 +23,3 @@ console.log('build.gradle listo: versionCode ' + code);
 
 // Google Play Games Services (ranking)
 require('./playgames.js');
-
-// Anuncios (AdMob) y compras
-require('./monet.js');
