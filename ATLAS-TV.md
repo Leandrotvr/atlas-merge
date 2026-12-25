@@ -1,0 +1,8 @@
+# Atlas Merge: prototipo de controles y TV
+Base: bdb7189b3e83798ea66b69499ab754bfdfea3284. No se modificó ni se reemplazó la v38 enviada a Google Play.
+- Toque y arrastre: sin cambios (selección de dos casillas también funciona).
+- Cruceta, flechas y stick izquierdo: foco visible en el tablero, menú, tutorial y diálogos. OK o A: activar. Atrás/B: cerrar diálogo o cancelar selección; en el nivel raíz, Atrás vuelve al launcher. Start: abrir/cerrar menú.
+- Android TV usa disposición apaisada y texto más grande. El prototipo no inicia AdMob al detectar TV. No activar TV en producción hasta revisar comportamiento del SDK y consentimiento con una TV real. Sin anuncios en TV, ocultar compra "Quitar anuncios" para esa pantalla.
+- Para compilar desde un checkout existente: ejecutar el workflow anterior con el nuevo código en una rama de pruebas. El versionCode debe ser mayor que cualquier versión ocupada. Para QA TV, usar ATLAS_TV_RELEASE=1 al ejecutar scripts/firmar.js y compilar; la entrada Leanback se activa solo con ese flag. No cambiar la clave de Play.
+- Verificado: npm run www; node --test tests/monet-purchases.test.cjs (9/9); tests/controls-browser.cjs con Chromium (flujo táctil, control remoto simulado y gate TV de AdMob). Falta validar integración Android nativa/Play Billing con hardware. APK visual separado e inofensivo: sin SDK de anuncios, pagos ni Play Games, no sustituye el paquete oficial.
+- Antes de añadir TVs en Play Console: QA física de emparejamiento, navegación de todos los diálogos, legibilidad/overscan, inicio del icono Leanback, Back y estabilidad 64-bit/16 KB. Preparar captura TV de 1280x720 o superior e incorporar el canal de prueba autorizado. Android Auto/Wear no aplican.

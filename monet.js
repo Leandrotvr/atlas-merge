@@ -17,6 +17,11 @@
   const P = (cap && cap.Plugins) || {};
   const AdMob = native ? P.AdMob : null;
   const Buy = native ? P.NativePurchases : null;
+  // Si la detección nativa falla, no activar SDKs comerciales en un dispositivo desconocido.
+  let television = false;
+  const preset = native && P.AtlasDevice?.info
+    ? P.AtlasDevice.info().then(info => { television = info.television !== false; }, () => { television = true; })
+    : Promise.resolve();
 
   let premium = LS('atlas-merge-premium') === '1';
   if (!LS('atlas-merge-first')) LS('atlas-merge-first', String(Date.now()));
@@ -46,6 +51,8 @@
     if (!AdMob) return (ready = Promise.resolve(false));
     ready = (async () => {
       try {
+        await preset;
+        if (television) return false;
         await AdMob.initialize({ initializeForTesting: false, tagForUnderAgeOfConsent: false, maxAdContentRating: 'General' });
         // Consentimiento (UMP): solo se muestra donde la ley lo exige (por ejemplo, Espacio Economico Europeo).
         try {
@@ -67,6 +74,7 @@
     if (premium || !native) return Promise.resolve(true);   // premium: premio directo; web: sin anuncios
     if (pend) return Promise.resolve(false);
     return init().then(ok => {
+      if (television) return false;
       if (!ok || !AdMob) { if (!diag.ad) diag.ad = AdMob ? 'init fallo' : 'plugin AdMob ausente'; return false; }
       return new Promise(res => {
         pend = { res, got: false };
@@ -98,7 +106,7 @@
   let billingQueue = Promise.resolve();
   let priceRequest = null, buying = null, restoring = null;
   function billing(task) {
-    const result = billingQueue.then(task);
+    const result = billingQueue.then(() => preset).then(() => television ? false : task());
     billingQueue = result.catch(() => {});
     return result;
   }
@@ -121,6 +129,7 @@
   }
 
   function price() {
+    if (television) return Promise.resolve('');
     if (!Buy) { diag.buy = 'plugin Billing ausente'; return Promise.resolve(''); }
     if (priceRequest) return priceRequest;
     priceRequest = billing(async () => {
@@ -193,7 +202,7 @@
   }
 
   if (native) {
-    init();
+    preset.then(() => { onChange(); init(); });
     restore();
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) restore();
@@ -215,6 +224,7 @@
     get adError() { return diag.ad; },
     get buyError() { return diag.buy; },
     get premium() { return premium; },
+    get television() { return television; },
     onChange: f => listeners.push(f),
   };
 })();

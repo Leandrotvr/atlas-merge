@@ -40,6 +40,9 @@ let a = fs.readFileSync(m, 'utf8');
 if (!a.includes('com.google.android.gms.ads.APPLICATION_ID')) {
   a = a.replace('</application>', `    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${appId}" />\n    </application>`);
 }
+if (process.env.ATLAS_TV_RELEASE === '1' && !a.includes('com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT')) {
+  a = a.replace('</application>', '    <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true" />\n    </application>');
+}
 if (!a.includes('com.google.android.gms.permission.AD_ID')) {
   a = a.replace('</manifest>', '    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />\n</manifest>');
 }

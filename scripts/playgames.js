@@ -6,19 +6,8 @@ const pkg = 'app.atlasmerge.juego';
 const javaDir = path.join('android/app/src/main/java', ...pkg.split('.'));
 fs.mkdirSync(javaDir, { recursive: true });
 fs.copyFileSync('native/PlayGamesPlugin.java', path.join(javaDir, 'PlayGamesPlugin.java'));
-fs.writeFileSync(path.join(javaDir, 'MainActivity.java'), `package ${pkg};
-
-import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
-
-public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(PlayGamesPlugin.class);
-        super.onCreate(savedInstanceState);
-    }
-}
-`);
+fs.copyFileSync('native/MainActivity.java', path.join(javaDir, 'MainActivity.java'));
+fs.copyFileSync('native/AtlasDevice.java', path.join(javaDir, 'AtlasDevice.java'));
 // dependencia
 const g = 'android/app/build.gradle';
 let b = fs.readFileSync(g, 'utf8');
@@ -35,5 +24,17 @@ let a = fs.readFileSync(m, 'utf8');
 if (!a.includes('games.APP_ID')) {
   a = a.replace('</application>', '    <meta-data android:name="com.google.android.gms.games.APP_ID" android:value="@string/app_id" />\n    </application>');
   fs.writeFileSync(m, a);
+}
+if (process.env.ATLAS_TV_RELEASE === '1') {
+  const res = 'android/app/src/main/res/drawable-nodpi';
+  fs.mkdirSync(res, { recursive: true });
+  fs.copyFileSync('native/atlas_tv_banner.png', path.join(res, 'atlas_tv_banner.png'));
+  let tv = fs.readFileSync(m, 'utf8');
+  if (!tv.includes('android.software.leanback')) {
+    tv = tv.replace(/<application(?=\s)/, '<application android:banner="@drawable/atlas_tv_banner" android:isGame="true"');
+    tv = tv.replace('</activity>', '    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>\n        </activity>');
+    tv = tv.replace('</manifest>', '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n</manifest>');
+    fs.writeFileSync(m, tv);
+  }
 }
 console.log('Play Games Services anadido');
