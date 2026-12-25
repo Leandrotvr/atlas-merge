@@ -24,7 +24,7 @@ jobs:
       - run: npx cap sync android
       - run: node scripts/firmar.js
         env:
-          VERSION_CODE: 40
+          VERSION_CODE: 41
           VERSION_NAME: 1.0.1-tv
           ATLAS_TV_RELEASE: 1
           ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
@@ -45,5 +45,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ hashFiles('android/app/build/outputs/bundle/release/app-release.aab') != '' }}
         with:
-          name: atlas-merge-tv-v40-aab
+          name: atlas-merge-tv-v41-aab
           path: android/app/build/outputs/bundle/release/app-release.aab

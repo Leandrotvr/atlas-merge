@@ -33,7 +33,7 @@ if (process.env.ATLAS_TV_RELEASE === '1') {
   if (!tv.includes('android.software.leanback')) {
     tv = tv.replace(/<application(?=\s)/, '<application android:banner="@drawable/atlas_tv_banner" android:isGame="true"');
     tv = tv.replace('</activity>', '    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>\n        </activity>');
-    tv = tv.replace('</manifest>', '    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n</manifest>');
+    tv = tv.replace('</manifest>', '    <uses-feature android:name="android.software.leanback" android:required="true"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n</manifest>');
     fs.writeFileSync(m, tv);
   }
 }
